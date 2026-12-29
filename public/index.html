@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Painel do mundo</title>
+<meta name="theme-color" content="#0d1d21">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<header>
+  <h1><button id="inicio" type="button">Painel do mundo</button></h1>
+  <div class="busca">
+    <input id="busca" type="search" placeholder="Buscar país" aria-label="Buscar país" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="achados">
+    <ul id="achados" role="listbox" hidden></ul>
+  </div>
+  <select id="camada" aria-label="O que o mapa mostra"></select>
+</header>
+<main>
+  <section class="mapa" aria-label="Mapa-múndi">
+    <svg id="mapa" role="group" aria-label="Países coloridos conforme a camada escolhida"></svg>
+    <div id="dica" role="status" hidden></div>
+    <div class="zoom"><button id="mais" type="button" aria-label="Aproximar">+</button><button id="menos" type="button" aria-label="Afastar">−</button></div>
+    <div id="legenda"></div>
+    <p id="aviso" hidden></p>
+  </section>
+  <aside id="painel" aria-live="polite" tabindex="-1"><p class="carga">Carregando os países…</p></aside>
+</main>
+<script src="/vendor/d3.min.js"></script>
+<script src="/vendor/topojson-client.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "painel-mundo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mapa-múndi de risco e indicadores por país, com dados abertos",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "engines": { "node": ">=20" }
+}
