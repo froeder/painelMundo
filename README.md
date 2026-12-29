@@ -1,8 +1,10 @@
 # Painel do mundo
 
-Mapa-múndi em que cada país ganha uma cor conforme o risco (verde, amarelo, laranja, vermelho). Um toque no país abre a ficha com indicadores, conflitos, alertas e notícias. Tudo vem de dados abertos, sem precisar de chave de API.
+Mapa-múndi em que cada país ganha uma cor conforme o risco (verde, amarelo, laranja, vermelho). Um toque no país abre a ficha com indicadores, conflitos, alertas e notícias. Da ficha também dá para comparar dois países lado a lado. Tudo vem de dados abertos, sem precisar de chave de API.
 
 Node.js puro, sem dependências para instalar. Usa por volta de 110 MB de RAM em repouso.
+
+Para comparar, abra um país, toque em "Comparar com outro país" e escolha o segundo no mapa ou na busca. O endereço guarda a dupla (ex.: `/#BRA-ARG`), então dá para salvar nos favoritos.
 
 ## Subir no Coolify
 

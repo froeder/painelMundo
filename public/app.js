@@ -29,7 +29,7 @@ const bandeira = c => /^[A-Z]{2}$/.test(c) ? String.fromCodePoint(...[...c].map(
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const pegar = async (u, o) => { const r = await fetch(u, o); const j = await r.json(); if (!r.ok) throw new Error(j.erro || 'erro ' + r.status); return j; };
 
-let mundo, porIso, camada = 'risco', filtro = null, sel = null, escala = null, vez = 0;
+let mundo, porIso, camada = 'risco', filtro = null, sel = null, sel2 = null, escolhendo = false, escala = null, vez = 0;
 const svg = d3.select('#mapa'), g = svg.append('g');
 let proj, caminho, terras = [], L = 0, A = 0;
 const zoom = d3.zoom().scaleExtent([1, 24]).on('zoom', e => {
@@ -79,8 +79,9 @@ function pintar() {
   if (camada !== 'risco') escala = d3.scaleQuantile(mundo.paises.map(p => p.m[camada]).filter(v => v != null), ESCALA);
   g.selectAll('path,circle').attr('fill', t => cor(porIso.get(t.iso3)))
     .classed('apagado', t => { const p = porIso.get(t.iso3); return filtro != null && (!p || faixaDe(p) !== filtro); })
-    .classed('sel', t => !!sel && t.iso3 === sel);
-  if (sel) g.selectAll(`path[data-iso="${sel}"]`).raise(), g.selectAll('circle').raise();
+    .classed('sel', t => !!sel && t.iso3 === sel).classed('sel2', t => !!sel2 && t.iso3 === sel2);
+  for (const i of [sel2, sel]) if (i) g.selectAll(`path[data-iso="${i}"]`).raise();
+  if (sel) g.selectAll('circle').raise();
   legenda();
 }
 function legenda() {
@@ -93,16 +94,18 @@ function legenda() {
   $('#legenda').innerHTML = h + (conta.nada ? b('nada', SEM, 'Sem dados') : '');
 }
 $('#legenda').onclick = e => { const b = e.target.closest('button'); if (!b) return; filtro = filtro === b.dataset.f ? null : b.dataset.f; pintar(); if (!sel) inicio(); };
-function focar(iso) {
+function caixa(iso) {
   const alvo = terras.filter(t => t.iso3 === iso && t.principal !== false).sort((a, b) => caminho.area(b.f) - caminho.area(a.f))[0], p = porIso.get(iso);
-  let cx, cy, k = 14;
-  if (alvo) {
-    // Usa a maior parte do território: evita que a Guiana ou o Alasca puxem o enquadramento.
-    const geo = alvo.f.geometry, partes = geo.type === 'MultiPolygon' ? geo.coordinates.map(c => ({ type: 'Polygon', coordinates: c })) : [geo];
-    const [[x0, y0], [x1, y1]] = caminho.bounds(partes.sort((a, b) => caminho.area(b) - caminho.area(a))[0]);
-    cx = (x0 + x1) / 2; cy = (y0 + y1) / 2; k = Math.max(1, Math.min(14, .45 / Math.max((x1 - x0) / L, (y1 - y0) / A)));
-  } else [cx, cy] = proj([p.latlng[1], p.latlng[0]]);
-  svg.transition().duration(matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 650).call(zoom.transform, d3.zoomIdentity.translate(L / 2, A / 2).scale(k).translate(-cx, -cy));
+  if (!alvo) { const [x, y] = proj([p.latlng[1], p.latlng[0]]); return [[x, y], [x, y]]; }
+  // Usa a maior parte do território: evita que a Guiana ou o Alasca puxem o enquadramento.
+  const geo = alvo.f.geometry, partes = geo.type === 'MultiPolygon' ? geo.coordinates.map(c => ({ type: 'Polygon', coordinates: c })) : [geo];
+  return caminho.bounds(partes.sort((a, b) => caminho.area(b) - caminho.area(a))[0]);
+}
+function focar(...isos) {
+  const cs = isos.map(caixa), lado = (f, i, j) => f(...cs.map(c => c[i][j]));
+  const x0 = lado(Math.min, 0, 0), y0 = lado(Math.min, 0, 1), x1 = lado(Math.max, 1, 0), y1 = lado(Math.max, 1, 1);
+  const k = Math.max(1, Math.min(14, (isos.length > 1 ? .68 : .45) / Math.max((x1 - x0) / L, (y1 - y0) / A, .001)));
+  svg.transition().duration(matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 650).call(zoom.transform, d3.zoomIdentity.translate(L / 2, A / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
 }
 
 // ---------- Painel inicial ----------
@@ -146,7 +149,8 @@ const corNota = v => CORES[v < 25 ? 'estavel' : v < 45 ? 'atencao' : v < 65 ? 'e
 
 async function abrir(iso, doHash) {
   if (!porIso.has(iso)) return;
-  const eu = ++vez, P = $('#painel'), p0 = porIso.get(iso); sel = iso; $('#dica').hidden = true;
+  if (escolhendo) { if (iso !== sel) comparar(sel, iso); return; }
+  const eu = ++vez, P = $('#painel'), p0 = porIso.get(iso); sel = iso; sel2 = null; $('#dica').hidden = true;
   if (!doHash && location.hash !== '#' + iso) history.pushState(null, '', '#' + iso);
   pintar(); focar(iso);
   P.innerHTML = `<div class="topo"><div><h2>${esc(p0.nome)}</h2></div></div><p class="carga">Carregando a ficha…</p>`; P.scrollTop = 0;
@@ -160,6 +164,7 @@ async function abrir(iso, doHash) {
   <div class="nota ${r.nivel || 'semdado'}"><strong>${r.nota ?? '–'}</strong><div><b>${r.nota == null ? 'Sem dados suficientes' : esc(nomeNivel(r.nivel))}</b><span>${r.nota == null ? 'Faltam fontes para dar uma nota confiável.' : `de 100${p0.var7 ? `, ${p0.var7 > 0 ? 'subiu' : 'caiu'} ${Math.abs(p0.var7)} em 7 dias` : ''}${r.pisos[0] ? `. Nota mínima aplicada: ${esc(r.pisos[0])}` : ''}`}</span></div></div>
   ${r.porque.length ? `<ul class="motivos">${r.porque.map(t => `<li>${esc(t[0].toUpperCase() + t.slice(1))}</li>`).join('')}</ul>` : r.nota != null ? '<p>Nenhum sinal de alerta forte nas fontes consultadas.</p>' : ''}
   <dl class="destaques">${DESTAQUES.map(k => itens.get(k)).filter(Boolean).map(i => `<div><dt>${esc(i.nome)}</dt><dd>${valor(i.v, i.un)}<small>${i.pos}º de ${i.de} · ${i.ano}${i.est ? ' (estimativa)' : ''}</small></dd></div>`).join('')}</dl>
+  <button class="botao comp" type="button" data-comparar>Comparar com outro país</button>
   <h3>De onde vem a nota</h3>
   ${r.pilares.map(x => `<div class="barra"><span>${esc(x.nome)}</span><i>${x.nota == null ? '' : `<u style="width:${Math.max(3, x.nota)}%;background:${corNota(x.nota)}"></u>`}</i><em>${x.nota ?? '–'}</em></div>`).join('')}
   ${h.length > 2 ? `<p class="fraca">Nota desde ${dia(h[0][0])}</p>${linhaSvg(h, { min: 0, max: 100, alt: 60 })}` : ''}
@@ -197,19 +202,78 @@ function seguranca(f) {
   if (f.eventos?.tipos.length) b.push(`<p class="fraca">Nas últimas 72 horas, a imprensa mundial registrou ${n(f.eventos.total, 0)} eventos no país. Os de tensão: ${f.eventos.tipos.map(t => `${esc(t.nome)} (${n(t.n, 0)})`).join(', ')}.</p>`);
   return b.length ? `<h3>Conflitos e alertas</h3>${b.join('')}` : '';
 }
+// ---------- Comparação ----------
+function escolher2(liga) {
+  escolhendo = liga; $('#escolha').hidden = !liga;
+  if (liga) $('#escolha span').textContent = `Comparar ${porIso.get(sel).nome} com: toque no mapa ou busque um país`;
+  bus.placeholder = liga ? 'Buscar o segundo país' : 'Buscar país';
+}
+const parHash = h => { const [a, b, x] = h.split('-'); return !x && a !== b && porIso?.has(a) && porIso.has(b) ? [a, b] : null; };
+const CA = '#ffffff', CB = '#9fe3d3';
+function duasLinhas(a, b, ano) {
+  const pts = [...a, ...b], X = d3.scaleLinear(d3.extent(pts, p => p[0]), [2, 298]), Y = d3.scaleLinear(d3.extent(pts, p => p[1]), [57, 5]), ln = d3.line(p => X(p[0]), p => Y(p[1]));
+  const um = (l, c) => `<path d="${ln(l.filter(p => p[0] <= ano)) || ''}" fill="none" stroke="${c}" stroke-width="2"/><path d="${ln(l.filter(p => p[0] >= ano)) || ''}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 4" opacity=".7"/>`;
+  const [i, f] = X.domain();
+  return `<svg class="linhas" viewBox="0 0 300 76" aria-hidden="true">${um(a, CA)}${um(b, CB)}<text x="2" y="73" font-size="12" fill="#a3b9ba">${i}</text><text x="298" y="73" font-size="12" text-anchor="end" fill="#a3b9ba">${f}</text></svg>`;
+}
+async function comparar(a, b, doHash) {
+  if (!porIso.has(a) || !porIso.has(b) || a === b) return;
+  escolher2(false);
+  const eu = ++vez, P = $('#painel'), h = `#${a}-${b}`; sel = a; sel2 = b; $('#dica').hidden = true;
+  if (!doHash && location.hash !== h) history.pushState(null, '', h);
+  pintar(); focar(a, b);
+  P.innerHTML = `<h2>${esc(porIso.get(a).nome)} e ${esc(porIso.get(b).nome)}</h2><p class="carga">Comparando…</p>`; P.scrollTop = 0;
+  let F;
+  try { F = await Promise.all([a, b].map(i => pegar('/api/pais/' + i))); }
+  catch (e) { if (eu === vez) { P.innerHTML = `<div class="topo"><div><h2>Não deu para comparar</h2></div>${X}</div><p>${esc(e.message)}</p><button class="botao" type="button">Tentar de novo</button>`; P.querySelector('.botao').onclick = () => comparar(a, b, true); } return; }
+  if (eu !== vez) return;
+  const itens = F.map(f => new Map(f.grupos.flatMap(g => g.itens.map(i => [i.id, i])))), ano = new Date().getFullYear();
+  const grupos = []; // mantém a ordem dos grupos mesmo quando só um dos países tem o dado
+  for (const f of F) for (const g of f.grupos) { let x = grupos.find(x => x.nome === g.nome); if (!x) grupos.push(x = { nome: g.nome, ids: [] }); for (const i of g.itens) if (!x.ids.includes(i.id)) x.ids.push(i.id); }
+  const vit = [0, 0]; let comuns = 0;
+  const linha = id => {
+    const [x, y] = itens.map(m => m.get(id)), i = x || y; let g = -1;
+    if (x && y && i.bom) { comuns++; if (x.v !== y.v) { g = (x.v > y.v) === (i.bom > 0) ? 0 : 1; vit[g]++; } }
+    const cel = (v, k) => `<td class="${g === k ? 'melhor' : ''}">${v ? `<b>${valor(v.v, v.un)}</b>${g === k ? '<span class="so-leitor"> (melhor)</span>' : ''}<small>${v.ano}${v.est ? ' est.' : ''}</small>` : '<span class="fraca">sem dado</span>'}</td>`;
+    const graf = x?.serie?.length > 1 && y?.serie?.length > 1 && ['pibCresc', 'pibPc', 'inflacao', 'divida', 'desemprego'].includes(id);
+    return `<tr class="rot"><th colspan="2" scope="rowgroup">${esc(i.nome)}</th></tr><tr>${cel(x, 0)}${cel(y, 1)}</tr>${graf ? `<tr class="graf"><td colspan="2">${duasLinhas(x.serie, y.serie, ano)}</td></tr>` : ''}`;
+  };
+  const tabelas = grupos.map((g, i) => `<details${i < 2 ? ' open' : ''}><summary>${esc(g.nome)}</summary><table class="dupla">${g.ids.map(linha).join('')}</table></details>`).join('');
+  const nomes = F.map(f => esc(f.nome)), cab = `<div class="par cab"><b><i style="background:${CA}"></i>${nomes[0]}</b><b><i style="background:${CB}"></i>${nomes[1]}</b></div>`;
+  const nivelAl = f => f.alerta ? `<b>nível ${f.alerta.nivel} de 4</b>` : '<span class="fraca">sem alerta listado</span>';
+  const dupla = (t, fn) => `<tr class="rot"><th colspan="2" scope="rowgroup">${t}</th></tr><tr>${F.map(f => `<td>${fn(f)}</td>`).join('')}</tr>`;
+  P.innerHTML = `
+  <div class="topo"><div><h2>${nomes[0]} e ${nomes[1]}</h2></div>${X}</div>
+  ${cab}
+  <div class="par">${F.map(f => { const r = f.risco; return `<div class="nota mini ${r.nivel || 'semdado'}"><strong>${r.nota ?? '–'}</strong><b>${esc(nomeNivel(r.nivel))}</b></div>`; }).join('')}</div>
+  <p class="fraca">Nota de risco de 0 a 100: quanto maior, mais risco.</p>
+  <div class="par">${F.map(f => `<div><ul class="motivos">${f.risco.porque.slice(0, 3).map(t => `<li>${esc(t[0].toUpperCase() + t.slice(1))}</li>`).join('') || '<li>Nenhum sinal de alerta forte</li>'}</ul></div>`).join('')}</div>
+  <p class="acoes"><button class="botao leve" type="button" data-trocar>Trocar o segundo país</button></p>
+  <h3>Risco por área</h3>
+  ${F[0].risco.pilares.map((x, i) => { const y = F[1].risco.pilares[i]; return `<div class="pilar"><span>${esc(x.nome)}</span>${[x, y].map((z, k) => `<div><i>${z.nota == null ? '' : `<u style="width:${Math.max(2, z.nota)}%;background:${k ? CB : CA}"></u>`}</i><em>${z.nota ?? '–'}</em></div>`).join('')}</div>`; }).join('')}
+  <h3>Conflitos e alertas</h3>
+  <table class="dupla">${dupla('Mortes em conflitos em 12 meses', f => f.conflito ? `<b>${n(f.conflito.total, 0)}</b>` : mundo.fontes.find(x => x.id === 'ucdp')?.em ? '<b>nenhuma registrada</b>' : '<span class="fraca">sem dado</span>')}${dupla('Alerta de viagem dos EUA', nivelAl)}${dupla('Desastres recentes', f => f.desastres.length ? esc([...new Set(f.desastres.map(d => d.tipo))].join(', ')) : 'nenhum')}</table>
+  <h3>Indicadores</h3>
+  ${comuns ? `<p>${vit[0] === vit[1] ? `Empate: cada um vai melhor em ${vit[0]}` : `${nomes[vit[0] > vit[1] ? 0 : 1]} vai melhor em ${Math.max(...vit)}, e ${nomes[vit[0] > vit[1] ? 1 : 0]}, em ${Math.min(...vit)}`} dos ${comuns} indicadores em que faz sentido dizer qual é melhor.</p>` : ''}
+  <div class="grude">${cab}</div>
+  ${tabelas || '<p class="fraca">Nenhum indicador disponível ainda.</p>'}
+  <p class="fraca">O ponto verde marca o melhor valor. Os anos podem ser diferentes entre os países. Nos gráficos, o trecho pontilhado é projeção do FMI.</p>
+  <div class="par">${F.map((f, i) => `<button class="botao leve" type="button" data-iso="${f.iso3}">Ver ${nomes[i]}</button>`).join('')}</div>`;
+}
 async function resumir(iso) {
   const c = $('#ia'), eu = vez; c.innerHTML = '<p class="carga">A IA está lendo os dados e as manchetes. Pode levar até um minuto…</p>';
   try { const r = await pegar('/api/resumo/' + iso, { method: 'POST' }); if (eu === vez) c.innerHTML = `<p class="texto">${esc(r.texto)}</p><p class="fraca">Escrito por IA (${esc(r.modelo)}), ${quando(r.em)}. Pode conter erros.</p>`; }
   catch (e) { if (eu !== vez) return; c.innerHTML = `<p>${esc(e.message)}</p><button class="botao" type="button">Tentar de novo</button>`; c.querySelector('button').onclick = () => resumir(iso); }
 }
 function fechar(doHash) {
-  vez++; sel = null; if (!doHash && location.hash) history.pushState(null, '', location.pathname);
+  vez++; escolher2(false); sel = sel2 = null; if (!doHash && location.hash) history.pushState(null, '', location.pathname);
   svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity); pintar(); inicio(); $('#painel').scrollTop = 0;
 }
-$('#painel').onclick = e => { const b = e.target.closest('[data-iso]'); if (b) abrir(b.dataset.iso); else if (e.target.closest('[data-fechar]')) fechar(); };
+$('#painel').onclick = e => { const b = e.target.closest('[data-iso]'); if (e.target.closest('[data-comparar],[data-trocar]')) { escolher2(true); if (matchMedia('(min-width:821px)').matches) bus.focus(); } else if (b) abrir(b.dataset.iso); else if (e.target.closest('[data-fechar]')) fechar(); };
 $('#inicio').onclick = () => { filtro = null; fechar(); };
-addEventListener('popstate', () => { const i = location.hash.slice(1); if (porIso?.has(i)) abrir(i, true); else fechar(true); });
-addEventListener('keydown', e => { if (e.key === 'Escape' && sel && document.activeElement !== $('#busca')) fechar(); });
+$('#cancelar').onclick = () => escolher2(false);
+addEventListener('popstate', () => { const i = location.hash.slice(1), par = parHash(i); if (sel) escolher2(false); if (par) comparar(...par, true); else if (porIso?.has(i)) abrir(i, true); else fechar(true); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !sel) return; if (escolhendo) escolher2(false); else if (document.activeElement !== $('#busca')) fechar(); });
 $('#mais').onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1.8);
 $('#menos').onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1 / 1.8);
 
@@ -256,8 +320,8 @@ async function renovar() {
   try {
     const [, t] = await Promise.all([carregar(), pegar('/vendor/mapa.json')]);
     terras = topojson.feature(t, t.objects.countries).features.filter(f => f.properties.name !== 'Antarctica').map(f => ({ f, iso3: doMapa(f), principal: !['N. Cyprus', 'Somaliland'].includes(f.properties.name) }));
-    new ResizeObserver(() => { const m = L; desenhar(); if (m && m !== L) sel ? focar(sel) : svg.call(zoom.transform, d3.zoomIdentity); }).observe($('.mapa'));
+    new ResizeObserver(() => { const m = L; desenhar(); if (m && m !== L) sel ? focar(...[sel, sel2].filter(Boolean)) : svg.call(zoom.transform, d3.zoomIdentity); }).observe($('.mapa'));
     desenhar(); inicio();
-    const i = location.hash.slice(1); if (porIso.has(i)) abrir(i, true);
+    const i = location.hash.slice(1), par = parHash(i); if (par) comparar(...par, true); else if (porIso.has(i)) abrir(i, true);
   } catch (e) { $('#painel').innerHTML = `<h2>Não carregou</h2><p>${esc(e.message)}. Confira se o serviço está no ar e recarregue a página.</p>`; }
 })();
