@@ -12,6 +12,10 @@ O botão "Alerta global", no topo, resume a situação do mundo em quatro temas:
 
 Os níveis são 0 calmo, 1 baixo, 2 moderado, 3 alto, 4 muito alto e 5 extremo. Os cortes e pesos ficam em `lib/alerta.js`. Não é um índice oficial.
 
+### Notícias de última hora
+
+Os dados de mortes em conflitos chegam com semanas de atraso. Para reagir no mesmo dia, `lib/crise.js` lê as manchetes dos últimos 5 dias e identifica o país que está **sofrendo** uma ação militar ("Rússia condena ataque dos EUA a Cuba" conta para Cuba). Com 3 ou mais manchetes e uma segunda confirmação (outro veículo, a GDELT ou 6 manchetes), o país vai a pelo menos 80 no risco e 4 de 5 no alerta. Ameaças e hipóteses não contam.
+
 ## Filtro do mapa
 
 Com um filtro ativo (inflação, por exemplo), tocar em um país mostra só aquele indicador: valor, posição, evolução e comparação com os vizinhos. "Ver ficha completa" abre o resto.
@@ -44,8 +48,8 @@ Com a URL e o modelo preenchidos, aparece o botão "Resumir a situação com IA"
 | Banco Mundial | economia, população, saúde, educação, governo | 7 dias |
 | FMI | PIB, dívida, inflação, desemprego, com projeções | 7 dias |
 | UCDP | mortes em conflitos armados, por mês | 1 dia (dados mensais) |
-| GDELT | eventos noticiados no mundo todo, últimas 72 h | 30 min |
-| RSS de veículos em português | manchetes e tensão no noticiário | 30 min |
+| GDELT | eventos noticiados no mundo todo, últimas 72 h | 15 min |
+| RSS de veículos em português | manchetes, tensão e ações militares em andamento | 15 min |
 | Departamento de Estado dos EUA | alertas de viagem | 6 h |
 | GDACS | terremotos, ciclones, enchentes, secas | 2 h |
 | Open-Meteo | tempo severo previsto e qualidade do ar (Copernicus) em 352 cidades | 6 h e 12 h |
@@ -64,7 +68,7 @@ Média de 0 a 100 com pesos: conflitos e violência 25, estabilidade política 2
 | 45 a 64 | Risco elevado |
 | 65 ou mais | Risco crítico |
 
-Notas mínimas para a média não esconder uma situação grave: guerra em curso, 75; noticiário em escalada junto de outro sinal, 66; alerta de viagem nível 4, 65; nível 3, 45.
+Notas mínimas para a média não esconder uma situação grave: ação militar noticiada agora, 80; guerra em curso, 75; noticiário em escalada junto de outro sinal, 66; alerta de viagem nível 4, 65; nível 3, 45.
 
 Pesos, faixas e pisos ficam em `lib/risco.js`.
 

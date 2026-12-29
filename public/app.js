@@ -158,7 +158,7 @@ function telaAlerta() {
     ${t.manchetes.length ? `<details><summary>Manchetes sobre o tema</summary><ul class="lista">${t.manchetes.map(itemNoticia).join('')}</ul></details>` : ''}</section>`).join('')}
   <details><summary>Como o alerta é calculado</summary>
     <p>Cada tema vira uma pontuação de 0 a 100, que é resumida em níveis de 0 a 5. O alerta global é metade a média dos temas e metade o pior deles.</p>
-    <p><b>Paz:</b> mortes em conflitos e quantidade de países em guerra. O noticiário mundial, comparado com a média recente, sobe ou desce até 15 pontos.</p>
+    <p><b>Paz:</b> mortes em conflitos e quantidade de países em guerra. Ação militar noticiada agora soma 12 pontos por país e leva o país atingido a pelo menos 4. O noticiário mundial, comparado com a média recente, sobe ou desce até 15 pontos.</p>
     <p><b>Catástrofes:</b> terremotos, ciclones, enchentes e vulcões graves das últimas 2 semanas.</p>
     <p><b>Clima:</b> temperatura do planeta, El Niño ou La Niña e tempo severo previsto para os próximos 3 dias.</p>
     <p><b>Meio ambiente:</b> qualidade do ar nas principais cidades, secas e incêndios florestais.</p>
@@ -167,9 +167,10 @@ function telaAlerta() {
 }
 const itemNoticia = i => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.titulo)}<small>${esc(i.fonte)}${i.data ? ' · ' + quando(i.data) : ''}${i.tenso ? ' · <span class="tenso">tensão</span>' : ''}</small></a></li>`;
 const alertaDe = f => { const a = f.nivelAlerta; return a.geral == null ? '' : `<h3>Alerta: ${a.geral} de 5, ${esc(nomeAl(a.geral).toLowerCase())}</h3>${a.temas.map(t => `<div class="tema grande"><span>${esc(t.nome)}<small>${esc(t.porque || 'sem dados')}</small></span>${degraus(t.grau)}<em>${t.grau ?? '–'}</em></div>`).join('')}`; };
+const criseDe = r => { const c = r.crise; if (!c) return ''; return `<section class="crise${c.nivel === 2 ? '' : ' leve'}"><b>${c.nivel === 2 ? 'Ação militar noticiada agora' : 'Sinais de ação militar no noticiário'}</b>${c.manchetes.length ? `<ul class="lista">${c.manchetes.slice(0, 3).map(itemNoticia).join('')}</ul>` : '<p>Eventos captados na imprensa mundial apontam ataques vindos de outro país.</p>'}</section>`; };
 const como = () => `<details><summary>Como a nota é calculada</summary>
   <p>É uma média com pesos: conflitos e violência (25), estabilidade política (20), tensão no noticiário (15), alerta de viagem (15), economia (15) e condições de vida e desastres (10).</p>
-  <p>Situações graves têm nota mínima. Guerra em curso leva a pelo menos 75; alerta de viagem máximo, a 65; alerta nível 3, a 45. Noticiário em escalada somado a outro sinal leva a 66.</p>
+  <p>Situações graves têm nota mínima. Ação militar noticiada por várias fontes leva a pelo menos 80; guerra em curso, a 75; alerta de viagem máximo, a 65; alerta nível 3, a 45. Noticiário em escalada somado a outro sinal leva a 66.</p>
   <p class="fraca">É uma leitura automática, não uma previsão. O alerta de viagem reflete a visão do governo dos EUA, e a tensão no noticiário depende de quanto a imprensa fala de cada país.</p></details>`;
 const fontes = () => `<details><summary>Fontes e última atualização</summary><table>${mundo.fontes.map(f => `<tr><td>${f.site ? `<a href="${esc(f.site)}" target="_blank" rel="noopener">${esc(f.nome)}</a>` : esc(f.nome)}${f.erro ? `<small>Falhou: ${esc(f.erro)}</small>` : ''}${f.aviso ? `<small>${esc(f.aviso)}</small>` : ''}</td><td>${f.puxando ? 'atualizando' : f.em ? quando(f.em) : f.erro ? 'sem dados' : 'na fila'}</td></tr>`).join('')}</table></details>`;
 
@@ -194,7 +195,7 @@ function fichaDoFiltro(f, itens) {
   const lista = [...pares, ...(v == null ? [] : [p])].sort((a, b) => b.m[camada] - a.m[camada]);
   const maior = Math.max(...lista.map(x => Math.abs(x.m[camada])), 1e-9);
   const comparacao = lista.length > 1 ? `<h3>${usaViz ? 'Perto dos vizinhos' : 'Perto de países da região'}</h3>${lista.map(x => `<button type="button" class="viz${x === p ? ' este' : ''}" data-iso="${x.iso3}"><span>${esc(x.nome)}</span><i><u style="width:${Math.max(2, Math.abs(x.m[camada]) / maior * 100)}%;background:${corDe(x.m[camada])}"></u></i><b>${valor(x.m[camada], c.un)}</b></button>`).join('')}` : '';
-  if (camada === 'alerta') return topo + (alertaDe(f) || '<p>Ainda não há dados para o alerta deste país.</p>') + comparacao + acoes;
+  if (camada === 'alerta') return topo + criseDe(f.risco) + (alertaDe(f) || '<p>Ainda não há dados para o alerta deste país.</p>') + comparacao + acoes;
   if (!i) return `${topo}<h3>${esc(c.nome)}</h3><p>As fontes não têm este dado para ${esc(f.nome)}.</p>${comparacao}${acoes}`;
   const med = l => d3.median(l, x => x.m[camada]), todos = mundo.paises.filter(x => x.soberano && x.m[camada] != null), reg = todos.filter(x => x.regiao === f.regiao);
   const ref = (t, m) => m == null ? '' : `<div><dt>${t}</dt><dd>${valor(m, i.un)}<small>${Math.abs(v - m) < Math.abs(m) * .02 ? 'praticamente igual' : v > m ? `${esc(f.nome)} está acima` : `${esc(f.nome)} está abaixo`}</small></dd></div>`;
@@ -225,6 +226,7 @@ async function abrir(iso, doHash, completa) {
   P.innerHTML = `
   <div class="topo"><div><h2>${bandeira(f.iso2)} ${esc(f.nome)}</h2><p class="fraca">${esc([f.capital.length ? 'Capital: ' + f.capital.join(', ') : '', f.regiao, f.soberano ? '' : 'território'].filter(Boolean).join(' · '))}</p></div>${X}</div>
   <div class="nota ${r.nivel || 'semdado'}"><strong>${r.nota ?? '–'}</strong><div><b>${r.nota == null ? 'Sem dados suficientes' : esc(nomeNivel(r.nivel))}</b><span>${r.nota == null ? 'Faltam fontes para dar uma nota confiável.' : `de 100${p0.var7 ? `, ${p0.var7 > 0 ? 'subiu' : 'caiu'} ${Math.abs(p0.var7)} em 7 dias` : ''}${r.pisos[0] ? `. Nota mínima aplicada: ${esc(r.pisos[0])}` : ''}`}</span></div></div>
+  ${criseDe(r)}
   ${r.porque.length ? `<ul class="motivos">${r.porque.map(t => `<li>${esc(t[0].toUpperCase() + t.slice(1))}</li>`).join('')}</ul>` : r.nota != null ? '<p>Nenhum sinal de alerta forte nas fontes consultadas.</p>' : ''}
   <dl class="destaques">${DESTAQUES.map(k => itens.get(k)).filter(Boolean).map(i => `<div><dt>${esc(i.nome)}</dt><dd>${valor(i.v, i.un)}<small>${i.pos}º de ${i.de} · ${i.ano}${i.est ? ' (estimativa)' : ''}</small></dd></div>`).join('')}</dl>
   ${alertaDe(f)}

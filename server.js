@@ -7,6 +7,7 @@ const { FONTES, paises, porIso3, buscarGdelt, TENSAO } = require('./lib/fontes')
 const metricas = require('./lib/metricas');
 const { PILARES, NIVEIS, EVENTOS, calcular, reguaNoticias, nivel } = require('./lib/risco');
 
+const { avaliar } = require('./lib/crise');
 const { alertaPais, alertaMundo, NIVEIS_ALERTA } = require('./lib/alerta');
 
 const PORTA = +process.env.PORT || 3000;
@@ -40,6 +41,7 @@ async function atualizar(id) {
 }
 const vencida = id => {
   const s = est[id]; if (s.puxando) return false;
+  if (s.valor && FONTES[id].versao && s.valor.versao !== FONTES[id].versao && !s.erro) return true;
   if (s.erro) return Date.now() - s.tentou > Math.min(30 * 60e3, FONTES[id].cada);
   return !s.em || Date.now() - s.em > FONTES[id].cada;
 };
@@ -68,14 +70,15 @@ function montar() {
     const ord = l.map(x => x[1].v).sort((a, b) => b - a);
     vals[m.id] = Object.fromEntries(l.map(([c, x]) => [c, { ...x, pos: ord.indexOf(x.v) + 1, de: ord.length }]));
   }
-  const manch = {};
+  const manch = {}, atacados = {};
+  for (const i of V('manchetes')?.dados || []) for (const c of i.alvos || []) (atacados[c] ||= []).push(i);
   for (const i of V('manchetes')?.dados || []) for (const c of i.paises) { const x = manch[c] ||= { total: 0, tensas: 0 }; x.total++; if (i.tenso) x.tensas++; }
   const regua = reguaNoticias(V('gdelt')?.dados), dia = hoje();
   // Só registra histórico com as fontes centrais no ar, para não gravar notas pela metade.
   const completo = ['bancoMundial', 'ucdp', 'alertas', 'gdelt'].every(V);
   for (const p of paises) {
     const c = p.iso3, m = Object.fromEntries(metricas.map(x => [x.id, vals[x.id][c]?.v]));
-    const risco = calcular({ m, temUcdp: !!V('ucdp') && p.soberano, ucdp: V('ucdp')?.dados[c], alerta: V('alertas')?.dados[c], temDesastres: !!V('desastres') && p.soberano, desastres: V('desastres')?.dados[c], gdelt: V('gdelt')?.dados[c], manchetes: manch[c] }, regua);
+    const risco = calcular({ m, crise: avaliar(atacados[c] || [], V('gdelt')?.dados[c]), temUcdp: !!V('ucdp') && p.soberano, ucdp: V('ucdp')?.dados[c], alerta: V('alertas')?.dados[c], temDesastres: !!V('desastres') && p.soberano, desastres: V('desastres')?.dados[c], gdelt: V('gdelt')?.dados[c], manchetes: manch[c] }, regua);
     if (completo && risco.nota != null) {
       const h = historico[c] ||= {}; h[dia] = risco.nota;
       const ks = Object.keys(h).sort(); while (ks.length > 365) delete h[ks.shift()];

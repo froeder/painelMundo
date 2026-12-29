@@ -59,6 +59,31 @@ test('alerta mundial lista países pelo nome', () => {
   const m = alertaMundo({ fichas: new Map([['SDN', { risco, alerta: alertaPais({ risco, desastres: [] }) }]]), porIso3, V: k => V[k], historico: {}, dia: '2026-12-29' });
   ok.equal(m.temas[0].paises[0].nome, 'Sudão'); ok.equal(m.completo, false); ok.ok(m.geral >= 0);
 });
+test('quem sofre a ação militar', () => {
+  const { alvosDe } = require('../lib/fontes');
+  for (const [t, e] of [
+    ['Guterres cobra diálogo após ataque dos EUA a Cuba', 'CUB'], ['EUA bombardeiam Cuba e Trump ameaça derrubar regime comunista na ilha', 'CUB'],
+    ['Trump anuncia ataque militar dos Estados Unidos contra Cuba', 'CUB'], ['Reino Unido evita condenar ataque a Cuba', 'CUB'], ['Rússia condena ataque dos EUA a Cuba', 'CUB'],
+    ['Lula chama de inaceitável ação militar dos EUA contra Cuba', 'CUB'], ['Protestos em Porto Rico contra o ataque a Cuba', 'CUB'], ['Europa pede moderação após bombardeio em Havana', 'CUB'],
+    ['Na ONU, Cuba denuncia “agressão covarde” dos EUA', 'CUB'], ['Israel ataca sul do Líbano', 'LBN'], ['Mísseis russos atingem Kiev', 'UKR'], ['Militares dão golpe de Estado no Níger', 'NER'],
+    ['Trump ameaça atacar Cuba', ''], ['EUA podem bombardear o Irã', ''], ['Trump descarta invasão militar em Cuba', ''], ['Sheinbaum não vê sinal de intervenção dos EUA no México', ''],
+    ['Lula ataca Trump em discurso', ''], ['Ataque a tiros em Paris deixa dois mortos', ''], ['Ataque em Londres deixa feridos', ''], ['Ataque hacker russo contra a Estônia', ''], ['Cuba acusa EUA de agressão e rompe relações diplomáticas', ''],
+    ['Brasil goleia a Argentina', ''], ['Ofensiva diplomática do Brasil na China', ''], ['Julgamento do golpe de Estado no Brasil', ''], ['China sobe tarifa contra os EUA', ''],
+  ]) { const r = alvosDe(t).join(); ok.equal(r, e, t); }
+});
+test('ação militar noticiada muda o nível mesmo sem mortes registradas', () => {
+  const { avaliar } = require('../lib/crise'), { alertaPais } = require('../lib/alerta');
+  const n = (q, v) => Array.from({ length: q }, (_, i) => ({ titulo: 't' + i, fonte: 'v' + i % v, link: 'https://x/' + i, data: Date.now() - i * 1e6 }));
+  ok.equal(avaliar(n(1, 1)), null); ok.equal(avaliar(n(3, 1)).nivel, 1); ok.equal(avaliar(n(3, 2)).nivel, 2);
+  ok.equal(avaliar(n(3, 1), { n: 400, x: 80 }).nivel, 2); ok.equal(avaliar([], { n: 90000, x: 200 }), null);
+  ok.equal(avaliar(n(9, 3).map(i => ({ ...i, data: Date.now() - 6 * 864e5 }))), null);
+  const base = { m: { populacao: 1.1e7, homicidios: 4, estabilidade: .1, leis: -.5, governo: -.5, voz: -1.5, vida: 78 }, temUcdp: true, temDesastres: true, alerta: { nivel: 3 } };
+  const calma = { nome: 'Havana', pop: 1, calor: 30, frio: 20, chuva: 2, vento: 20 };
+  const a = crise => { const risco = calcular({ ...base, crise }); return [risco, alertaPais({ risco, desastres: [], tempo: [calma], ar: [{ pm: 8, pop: 1 }] })]; };
+  ok.ok(a(null)[1].geral <= 2);
+  const [r, al] = a(avaliar(n(4, 2))); ok.equal(r.nivel, 'critico'); ok.equal(al.temas[0].grau, 4); ok.equal(al.geral, 4);
+  ok.equal(a(avaliar(n(12, 3)))[1].geral, 5);
+});
 test('manchetes por tema', () => {
   const { TEMA } = require('../lib/fontes');
   ok.ok(TEMA.catastrofe.test('Furacão atinge a costa')); ok.ok(TEMA.ambiente.test('Desmatamento cai na Amazônia')); ok.ok(TEMA.clima.test('Onda de calor bate recorde')); ok.ok(!TEMA.clima.test('Clima tenso no Senado'));
