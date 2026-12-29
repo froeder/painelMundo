@@ -39,4 +39,28 @@ test('nota: sem dados, guerra e alerta', () => {
   ok.equal(calcular({ ...base, alerta: { nivel: 3 } }).nivel, 'elevado');
   ok.ok(calcular({ ...base, ucdp: { total: 20000, estado: 20000, civis: 0, grupos: 0 } }).nota >= 75);
 });
+test('alerta de 0 a 5', () => {
+  const { alertaPais, grau, nomeEnso } = require('../lib/alerta');
+  ok.deepEqual([0, 8, 30, 50, 70, 100].map(grau), [0, 1, 2, 3, 4, 5]);
+  ok.equal(grau(null), null);
+  const calma = { nome: 'X', pop: 1, calor: 25, frio: 10, chuva: 2, vento: 20 }, risco = { notas: { conflito: 3, noticias: 0, politica: 10 }, guerra: false };
+  const bom = alertaPais({ risco, desastres: [], tempo: [calma], ar: [{ pm: 6, pop: 1 }] });
+  ok.equal(bom.geral, 0);
+  const g = alertaPais({ risco: { ...risco, guerra: true }, desastres: [{ cod: 'EQ', tipo: 'Terremoto', nivel: 'vermelho' }], tempo: [{ ...calma, calor: 50 }], ar: [{ pm: 120, pop: 1 }] });
+  ok.deepEqual(g.temas.map(t => t.grau), [5, 5, 5, 4]);
+  ok.ok(g.geral >= 4);
+  ok.equal(alertaPais({ risco: { notas: {} }, desastres: null }).geral, null);
+  ok.equal(nomeEnso(2.73), 'El Niño muito forte'); ok.equal(nomeEnso(-0.7), 'La Niña fraca'); ok.match(nomeEnso(0.1), /neutro/);
+});
+test('alerta mundial lista países pelo nome', () => {
+  const { alertaPais, alertaMundo } = require('../lib/alerta'), { porIso3 } = require('../lib/fontes');
+  const risco = { notas: { conflito: 90, noticias: 80, politica: 90 }, guerra: true };
+  const V = { ucdp: { dados: { SDN: { total: 50000 } } }, desastres: { dados: {} } };
+  const m = alertaMundo({ fichas: new Map([['SDN', { risco, alerta: alertaPais({ risco, desastres: [] }) }]]), porIso3, V: k => V[k], historico: {}, dia: '2026-12-29' });
+  ok.equal(m.temas[0].paises[0].nome, 'Sudão'); ok.equal(m.completo, false); ok.ok(m.geral >= 0);
+});
+test('manchetes por tema', () => {
+  const { TEMA } = require('../lib/fontes');
+  ok.ok(TEMA.catastrofe.test('Furacão atinge a costa')); ok.ok(TEMA.ambiente.test('Desmatamento cai na Amazônia')); ok.ok(TEMA.clima.test('Onda de calor bate recorde')); ok.ok(!TEMA.clima.test('Clima tenso no Senado'));
+});
 test('cadastro', () => { ok.ok(paises.filter(p => p.onu).length === 193); });

@@ -57,6 +57,14 @@ globalThis.fetch = async url => {
   if (u.includes('GEDEvent')) return TXT(ged());
   if (u.includes('travel.state.gov')) return TXT('<rss><channel>' + paises.filter(p => p.onu && p.iso3 !== 'USA').map(p => { const l = { UKR: 4, SDN: 4, CUB: 3, BRA: 2, MEX: 2, CHE: 1, JPN: 1, ARG: 1 }[p.iso3] || 1 + Math.floor(hash(p.iso3) * 2.4); return `<item><title>${p.en.replace('&', '&amp;')} - Level ${l}: X</title><link>https://travel.state.gov/x/destination.${p.iso3.toLowerCase()}.html</link><pubDate>Mon, 28 Dec 2026</pubDate><description><![CDATA[<p>x</p>]]></description></item>`; }).join('') + '</channel></rss>');
   if (u.includes('gdacs')) return JSONr({ features: [{ properties: { eventtype: 'EQ', alertlevel: 'Orange', iso3: 'CHN', affectedcountries: [], fromdate: '2026-12-26T08:58:07', todate: '2026-12-26T08:58:07', url: { report: 'https://www.gdacs.org/x' }, severitydata: { severitytext: 'Magnitude 5.1M' } } }, { properties: { eventtype: 'DR', alertlevel: 'Orange', iso3: 'ABW', affectedcountries: [{ iso3: 'BRA' }, { iso3: 'COL' }], fromdate: '2026-04-21T00:00:00', url: { report: 'https://www.gdacs.org/y' } } }] });
+  if (u.includes('oni.ascii')) return TXT('SEAS  YR   TOTAL   ANOM\n  ASO 2026  29.28   2.51\n  SON 2026  29.44   2.73\n');
+  if (u.includes('gistemp')) return TXT('Land-Ocean: Global Means\nYear,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,J-D,D-N,DJF,MAM,JJA,SON\n2025,1.2,1.2,1.2,1.2,1.1,1.1,1.0,1.1,1.2,1.2,1.2,1.1,1.15,1.1,1.2,1.2,1.1,1.2\n2026,1.2,1.2,1.2,1.3,1.3,1.3,1.3,1.3,1.4,1.4,1.4,***,***,***,1.2,1.2,1.3,1.4\n');
+  if (u.includes('open-meteo')) {
+    const q = new URL(u).searchParams, lat = q.get('latitude').split(','), lon = q.get('longitude').split(',');
+    return JSONr(lat.map((a, i) => { const h = hash(a + lon[i]);
+      if (u.includes('air-quality')) { const t0 = new Date(new Date().toISOString().slice(0, 10)).getTime() - 864e5; return { hourly: { time: Array.from({ length: 48 }, (_, k) => iso(t0 + k * 36e5).slice(0, 16)), pm2_5: Array.from({ length: 48 }, (_, k) => k > 46 ? null : 4 + h ** 3 * 90) } }; }
+      return { daily: { apparent_temperature_max: [35 - Math.abs(a) * .5 + h * 10, null, 30], temperature_2m_min: [22 - Math.abs(a) * .7, 5, 5], precipitation_sum: [h ** 6 * 160, 0, 0], wind_gusts_10m_max: [20 + h * 50, 30, 30] } }; }));
+  }
   if (u.includes('er-api')) return JSONr({ rates: { USD: 1, BRL: 5.6, EUR: .93, ARS: 1630, CUP: 24 }, time_last_update_unix: 1 });
   if (u.endsWith('lastupdate.txt')) { const t = new Date(Math.floor(Date.now() / 9e5) * 9e5).toISOString().replace(/\D/g, '').slice(0, 14); return TXT(`1 a http://data.gdeltproject.org/gdeltv2/${t}.export.CSV.zip\n`); }
   if (u.includes('.export.CSV.zip')) return zip(gdelt());

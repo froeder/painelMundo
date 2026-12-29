@@ -2,9 +2,19 @@
 
 Mapa-múndi em que cada país ganha uma cor conforme o risco (verde, amarelo, laranja, vermelho). Um toque no país abre a ficha com indicadores, conflitos, alertas e notícias. Da ficha também dá para comparar dois países lado a lado. Tudo vem de dados abertos, sem precisar de chave de API.
 
-Node.js puro, sem dependências para instalar. Usa por volta de 110 MB de RAM em repouso.
+Node.js puro, sem dependências para instalar. Usa por volta de 165 MB de RAM em repouso.
 
 Para comparar, abra um país, toque em "Comparar com outro país" e escolha o segundo no mapa ou na busca. O endereço guarda a dupla (ex.: `/#BRA-ARG`), então dá para salvar nos favoritos.
+
+## Alerta global de 0 a 5
+
+O botão "Alerta global", no topo, resume a situação do mundo em quatro temas: paz, catástrofes, clima e meio ambiente. Cada país tem o próprio alerta com os mesmos temas, na ficha e na camada "Alerta (0 a 5)" do mapa. A pontuação do dia fica gravada, e a evolução aparece em gráfico a partir do terceiro dia.
+
+Os níveis são 0 calmo, 1 baixo, 2 moderado, 3 alto, 4 muito alto e 5 extremo. Os cortes e pesos ficam em `lib/alerta.js`. Não é um índice oficial.
+
+## Filtro do mapa
+
+Com um filtro ativo (inflação, por exemplo), tocar em um país mostra só aquele indicador: valor, posição, evolução e comparação com os vizinhos. "Ver ficha completa" abre o resto.
 
 ## Subir no Coolify
 
@@ -38,6 +48,9 @@ Com a URL e o modelo preenchidos, aparece o botão "Resumir a situação com IA"
 | RSS de veículos em português | manchetes e tensão no noticiário | 30 min |
 | Departamento de Estado dos EUA | alertas de viagem | 6 h |
 | GDACS | terremotos, ciclones, enchentes, secas | 2 h |
+| Open-Meteo | tempo severo previsto e qualidade do ar (Copernicus) em 352 cidades | 6 h e 12 h |
+| NOAA | El Niño e La Niña (índice ONI) | 1 dia (dado mensal) |
+| NASA GISTEMP | temperatura média do planeta | 1 dia (dado mensal) |
 | ExchangeRate-API | câmbio | 12 h |
 
 ## Como a nota é calculada
@@ -70,4 +83,4 @@ npm test                                               # testes, sem internet
 node --require ./test/internet-falsa.js server.js      # tela com dados inventados
 ```
 
-Mapa: Natural Earth via `world-atlas`. Cadastro de países: `mledoze/countries` (ODbL) e `datasets/country-codes`.
+Mapa e cidades: Natural Earth. O Open-Meteo é gratuito para uso não comercial (CC BY 4.0). Cadastro de países: `mledoze/countries` (ODbL) e `datasets/country-codes`.

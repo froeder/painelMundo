@@ -7,6 +7,8 @@ const { FONTES, paises, porIso3, buscarGdelt, TENSAO } = require('./lib/fontes')
 const metricas = require('./lib/metricas');
 const { PILARES, NIVEIS, EVENTOS, calcular, reguaNoticias, nivel } = require('./lib/risco');
 
+const { alertaPais, alertaMundo, NIVEIS_ALERTA } = require('./lib/alerta');
+
 const PORTA = +process.env.PORT || 3000;
 const DADOS = process.env.DATA_DIR || path.join(__dirname, 'dados');
 fs.mkdirSync(DADOS, { recursive: true });
@@ -22,6 +24,8 @@ const gravar = (n, v) => {
 const est = {}; // id -> { em, valor, erro, tentou, puxando }
 for (const id of Object.keys(FONTES)) { const s = ler(id); est[id] = s ? { em: s.em, valor: s.valor } : {}; }
 const historico = ler('historico') || {}; // iso3 -> { 'AAAA-MM-DD': nota }
+
+const histAlerta = ler('historico-alerta') || {}; // 'AAAA-MM-DD' -> { valor, tensao, temas }
 
 async function atualizar(id) {
   const s = est[id]; if (s.puxando) return;
@@ -39,10 +43,10 @@ const vencida = id => {
   if (s.erro) return Date.now() - s.tentou > Math.min(30 * 60e3, FONTES[id].cada);
   return !s.em || Date.now() - s.em > FONTES[id].cada;
 };
-async function girar() { for (const id of ['alertas', 'manchetes', 'desastres', 'cambio', 'gdelt', 'ucdp', 'fmi', 'bancoMundial']) if (vencida(id)) await atualizar(id); }
+async function girar() { for (const id of ['alertas', 'manchetes', 'desastres', 'cambio', 'enso', 'temperatura', 'tempo', 'ar', 'gdelt', 'ucdp', 'fmi', 'bancoMundial']) if (vencida(id)) await atualizar(id); }
 
 // ---------- Junta tudo por país ----------
-let mundo = { paises: [] }, fichas = new Map();
+let mundo = { paises: [], alerta: null }, fichas = new Map();
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: process.env.TZ || 'America/Sao_Paulo' }).format(new Date());
 
 function valorMetrica(m, c) {
@@ -76,19 +80,25 @@ function montar() {
       const h = historico[c] ||= {}; h[dia] = risco.nota;
       const ks = Object.keys(h).sort(); while (ks.length > 365) delete h[ks.shift()];
     }
-    novas.set(c, { risco, manchetes: manch[c] || null });
+    const alerta = alertaPais({ risco, ucdp: V('ucdp')?.dados[c], desastres: V('desastres') && p.soberano ? V('desastres').dados[c] || [] : null, tempo: V('tempo')?.dados[c], ar: V('ar')?.dados[c] });
+    novas.set(c, { risco, alerta, manchetes: manch[c] || null });
+  }
+  const global = alertaMundo({ fichas: novas, porIso3, V, historico: histAlerta, dia });
+  if (global.completo && V('gdelt')) {
+    histAlerta[dia] = { valor: global.valor, tensao: global.tensao, temas: Object.fromEntries(global.temas.map(t => [t.id, t.valor])) };
+    const ks = Object.keys(histAlerta).sort(); while (ks.length > 730) delete histAlerta[ks.shift()];
   }
   fichas = novas;
-  mundo = { paises: paises.map(p => {
-    const r = novas.get(p.iso3).risco, h = historico[p.iso3] || {}, lim = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  mundo = { alerta: global, paises: paises.map(p => {
+    const al = novas.get(p.iso3).alerta, r = novas.get(p.iso3).risco, h = historico[p.iso3] || {}, lim = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
     const antes = Object.keys(h).filter(d => d <= lim).sort().pop();
     return { iso3: p.iso3, iso2: p.iso2, num: p.num, nome: p.nome, en: p.en, regiao: p.regiao, soberano: p.soberano, latlng: p.latlng, area: p.area, nota: r.nota, nivel: r.nivel, porque: r.porque.slice(0, 2), var7: r.nota != null && antes ? r.nota - h[antes] : null,
-      m: Object.fromEntries(['pibPc', 'pibCresc', 'inflacao', 'divida', 'desemprego', 'populacao', 'vida', 'homicidios', 'estabilidade', 'corrupcao'].map(k => [k, vals[k][p.iso3]?.v ?? null])) };
+      m: Object.assign({ alerta: al.geral }, Object.fromEntries(['pibPc', 'pibCresc', 'inflacao', 'divida', 'desemprego', 'populacao', 'vida', 'homicidios', 'estabilidade', 'corrupcao'].map(k => [k, vals[k][p.iso3]?.v ?? null]))) };
   }) };
   mundo._vals = vals;
 }
 let gravou = '';
-setInterval(() => { const s = JSON.stringify(historico); if (s !== gravou) { gravou = s; gravar('historico', historico); } }, 5 * 60e3).unref();
+setInterval(() => { const s = JSON.stringify([historico, histAlerta]); if (s !== gravou) { gravou = s; gravar('historico', historico); gravar('historico-alerta', histAlerta); } }, 5 * 60e3).unref();
 
 const status = () => Object.entries(FONTES).map(([id, f]) => {
   const s = est[id];
@@ -96,7 +106,7 @@ const status = () => Object.entries(FONTES).map(([id, f]) => {
 });
 
 function ficha(p) {
-  const { risco, manchetes } = fichas.get(p.iso3), c = p.iso3, V = id => est[id].valor;
+  const { risco, alerta: nivelAlerta, manchetes } = fichas.get(p.iso3), c = p.iso3, V = id => est[id].valor;
   const grupos = [];
   for (const m of metricas) {
     const v = mundo._vals[m.id][c]; if (!v) continue;
@@ -109,7 +119,7 @@ function ficha(p) {
     fronteiras: p.fronteiras.map(i => ({ iso3: i, nome: porIso3.get(i)?.nome, nivel: fichas.get(i)?.risco.nivel || null })),
     risco: { ...risco, pilares: Object.entries(PILARES).map(([id, x]) => ({ id, ...x, nota: risco.notas[id] ?? null })) },
     historico: Object.entries(historico[c] || {}).sort(([a], [b]) => a < b ? -1 : 1).slice(-90), grupos,
-    conflito: V('ucdp')?.dados[c] ? { ...V('ucdp').dados[c], ate: V('ucdp').ate } : null, alerta: V('alertas')?.dados[c] || null, desastres: V('desastres')?.dados[c] || [],
+    nivelAlerta, conflito: V('ucdp')?.dados[c] ? { ...V('ucdp').dados[c], ate: V('ucdp').ate } : null, alerta: V('alertas')?.dados[c] || null, desastres: V('desastres')?.dados[c] || [],
     eventos: g ? { total: g.n, tipos: Object.entries(g.r).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => ({ nome: EVENTOS[k], n })) } : null, manchetes, ia: iaLigada() };
 }
 
@@ -176,7 +186,7 @@ async function rota(req, res) {
   const api = u.match(/^\/api\/(mundo|pais|noticias|resumo)(?:\/([A-Z]{3}))?$/);
   if (api) {
     if (req.method !== (api[1] === 'resumo' ? 'POST' : 'GET')) return json(req, res, { erro: 'método não aceito' }, 405);
-    if (api[1] === 'mundo') return json(req, res, { paises: mundo.paises, niveis: NIVEIS, fontes: status() });
+    if (api[1] === 'mundo') return json(req, res, { paises: mundo.paises, niveis: NIVEIS, niveisAlerta: NIVEIS_ALERTA, alerta: { ...mundo.alerta, tensao: undefined, historico: Object.entries(histAlerta).sort(([a], [b]) => a < b ? -1 : 1).slice(-180).map(([d, h]) => [d, h.valor]) }, fontes: status() });
     const p = porIso3.get(api[2]); if (!p) return json(req, res, { erro: 'país não encontrado' }, 404);
     if (api[1] === 'pais') return json(req, res, ficha(p));
     if (api[1] === 'noticias') return json(req, res, await noticias(p));
@@ -196,4 +206,4 @@ montar();
 const srv = http.createServer((req, res) => rota(req, res).catch(e => { log('erro', req.url, e); if (!res.headersSent) json(req, res, { erro: 'erro interno' }, 500); else res.end(); }));
 srv.listen(PORTA, () => log('painel no ar na porta', PORTA));
 if (process.env.SEM_COLETA !== '1') { girar(); setInterval(girar, 60e3); }
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { gravar('historico', historico); srv.close(); process.exit(0); });
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { gravar('historico', historico); gravar('historico-alerta', histAlerta); srv.close(); process.exit(0); });
